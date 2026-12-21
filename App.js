@@ -1,11 +1,19 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, Linking, Platform, Pressable, SafeAreaView, StyleSheet, Text, View } from "react-native";
-import { useEffect, useRef } from "react";
 import { StatusBar } from "expo-status-bar";
 import { WebView } from "react-native-webview";
 
-const SITE = process.env.EXPO_PUBLIC_KEBBOS_APP_URL || "https://kebbos-app-preview.chaudharyraveena578.chatgpt.site/";
+const { resolvePosStorefront, isStaffPath } = require("./posConnection");
+const PREVIEW = process.env.EXPO_PUBLIC_KEBBOS_APP_URL || "https://kebbos-app-preview.chaudharyraveena578.chatgpt.site/";
 const WEBSITE = process.env.EXPO_PUBLIC_KEBBOS_WEBSITE_URL || "https://kebbos-restaurant.chaudharyraveena578.chatgpt.site/";
+let storefront = null;
+let configError = false;
+try {
+  storefront = resolvePosStorefront(process.env.EXPO_PUBLIC_KEBBOS_STOREFRONT_URL);
+} catch {
+  configError = true;
+}
+const SITE = storefront || PREVIEW;
 
 export default function App() {
   const [loading, setLoading] = useState(true);
@@ -13,6 +21,7 @@ export default function App() {
   const [canGoBack, setCanGoBack] = useState(false);
   const [websiteMode, setWebsiteMode] = useState(false);
   const web = useRef(null);
+
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const handler = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -23,9 +32,37 @@ export default function App() {
     return () => handler.remove();
   }, [canGoBack, websiteMode]);
 
+  function handleNavigation(request) {
+    if (request.url === "about:blank") return true;
+    try {
+      const destination = new URL(request.url);
+      if (destination.protocol !== "https:") return false;
+      // Embedded payment and map frames may load HTTPS resources.
+      if (request.isTopFrame === false) return true;
+      if (destination.origin === new URL(SITE).origin) {
+        if (storefront && isStaffPath(destination.pathname)) return false;
+        if (websiteMode) {
+          setCanGoBack(false);
+          setWebsiteMode(false);
+          return false;
+        }
+        return true;
+      }
+      if (!storefront && destination.origin === new URL(WEBSITE).origin) {
+        if (websiteMode) return true;
+        setCanGoBack(false);
+        setWebsiteMode(true);
+        return false;
+      }
+      // Leave unrelated links to the device browser.
+      Linking.openURL(request.url).catch(() => {});
+    } catch {}
+    return false;
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar style="dark" backgroundColor="#fffaf0" />
+      <StatusBar style="dark" />
       {websiteMode && (
         <Pressable accessibilityRole="button" style={styles.returnBar}
           onPress={() => { setCanGoBack(false); setFailed(false); setWebsiteMode(false); }}>
@@ -33,74 +70,50 @@ export default function App() {
         </Pressable>
       )}
       <View style={styles.content}>
-        {failed ? (
+        {failed || configError ? (
           <View style={styles.error}>
-            <Text style={styles.heading}>Unable to connect</Text>
-            <Text style={styles.message}>Check your internet connection and try again.</Text>
-            <Pressable style={styles.button} onPress={() => { setFailed(false); setLoading(true); }}>
+            <Text style={styles.heading}>{configError ? "Storefront configuration needed" : "Unable to connect"}</Text>
+            <Text style={styles.message}>{configError ? "Contact the app administrator." : "Check your internet connection and try again."}</Text>
+            {!configError && <Pressable style={styles.button} onPress={() => { setFailed(false); setLoading(true); }}>
               <Text style={styles.buttonText}>Try again</Text>
-            </Pressable>
+            </Pressable>}
           </View>
         ) : <WebView
           key={websiteMode ? "website" : "app"}
           ref={web}
           source={{ uri: websiteMode ? WEBSITE : SITE }}
-          onShouldStartLoadWithRequest={(request) => {
-            try {
-              const destination = new URL(request.url);
-              if (request.url === "about:blank") return true;
-              if (destination.origin === new URL(WEBSITE).origin) {
-                if (websiteMode) return true;
-                setCanGoBack(false);
-                setWebsiteMode(true);
-                return false;
-              }
-              if (destination.origin === new URL(SITE).origin) {
-                if (!websiteMode) return true;
-                setCanGoBack(false);
-                setWebsiteMode(false);
-                return false;
-              }
-              if (destination.protocol === "https:") {
-                Linking.openURL(request.url).catch(() => {});
-              }
-            } catch {}
-            return false;
-          }}
+          onShouldStartLoadWithRequest={handleNavigation}
           style={styles.webView}
           originWhitelist={["https://*"]}
           javaScriptEnabled
           domStorageEnabled
           sharedCookiesEnabled
           thirdPartyCookiesEnabled
-          startInLoadingState
-          renderLoading={() => (
-            <View style={styles.loading}>
-              <ActivityIndicator size="large" color="#c91531" />
-            </View>
-          )}
           onLoadStart={() => setLoading(true)}
           onLoadEnd={() => setLoading(false)}
           onError={() => { setLoading(false); setFailed(true); }}
+          onHttpError={event => {
+            if (event.nativeEvent.statusCode === 401) {
+              setLoading(false);
+              setFailed(true);
+            }
+          }}
           onNavigationStateChange={state => setCanGoBack(state.canGoBack)}
           allowsBackForwardNavigationGestures
           setSupportMultipleWindows={false}
-          renderToHardwareTextureAndroid
         />}
-        {loading && !failed && (
-          <View style={styles.loading} pointerEvents="none">
-            <ActivityIndicator size="large" color="#c91531" />
-          </View>
-        )}
+        {loading && !failed && !configError && <View style={styles.loading} pointerEvents="none">
+          <ActivityIndicator size="large" color="#00643b" />
+        </View>}
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: "#fffaf0" },
-  content: { flex: 1, backgroundColor: "#fffaf0" },
-  webView: { flex: 1, backgroundColor: "#fffaf0" },
+  safeArea: { flex: 1, backgroundColor: "#fff" },
+  content: { flex: 1 },
+  webView: { flex: 1, backgroundColor: "#fff" },
   error: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   heading: { fontSize: 22, fontWeight: "600", color: "#161616" },
   message: { fontSize: 16, marginVertical: 16, color: "#444", textAlign: "center" },
@@ -108,10 +121,5 @@ const styles = StyleSheet.create({
   buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
   returnBar: { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: "#fff" },
   returnText: { color: "#00643b", fontSize: 16, fontWeight: "600" },
-  loading: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255, 250, 240, 0.92)",
-  },
+  loading: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.92)" },
 });
