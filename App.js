@@ -40,6 +40,8 @@ export default function App() {
       if (destination.protocol !== "https:") return false;
       // Embedded payment and map frames may load HTTPS resources.
       if (request.isTopFrame === false) return true;
+      // Keep hosted Stripe test checkout and its return in the same WebView session.
+      if (storefront && destination.hostname === "checkout.stripe.com" && !destination.username && !destination.password) return true;
       if (destination.origin === new URL(SITE).origin) {
         if (storefront && isStaffPath(destination.pathname)) return false;
         if (websiteMode) {
