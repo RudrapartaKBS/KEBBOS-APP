@@ -29,7 +29,7 @@ export default function App() {
       {websiteMode && (
         <Pressable accessibilityRole="button" style={styles.returnBar}
           onPress={() => { setCanGoBack(false); setFailed(false); setWebsiteMode(false); }}>
-          <Text style={styles.returnText}><  Back to Kebbo's app</Text>
+          <Text style={styles.returnText}>Back to Kebbo's app</Text>
         </Pressable>
       )}
       <View style={styles.content}>
