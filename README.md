@@ -14,6 +14,12 @@ npx eas-cli@latest init
 
 Link an Expo project owned by your team. If EAS cannot update the dynamic app config, use the project UUID shown by EAS and set `EAS_PROJECT_ID` in your terminal or in a local ignored `.env` file. You can also link an existing project with `npx eas-cli@latest init --id PROJECT_UUID`. Set `EXPO_PUBLIC_KEBBOS_APP_URL` only if using a different HTTPS deployment. Do not commit credentials.
 
+## Website connection
+
+The app opens the Kebbo's website from the customer preview's Account page using Visit Kebbo's website. The website opens inside the app with a button to return to the app. Set `EXPO_PUBLIC_KEBBOS_WEBSITE_URL` to use a different HTTPS website.
+
+The app preview and website currently keep separate browser storage. Shared carts, customer sessions, orders and rewards require a common server integration. The current preview does not submit real orders to the POS.
+
 Android installable APK
 
 ```sh
