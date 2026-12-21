@@ -10,6 +10,7 @@ let storefront = null;
 let configError = false;
 try {
   storefront = resolvePosStorefront(process.env.EXPO_PUBLIC_KEBBOS_STOREFRONT_URL);
+  if (!storefront && process.env.EXPO_PUBLIC_KEBBOS_REQUIRE_POS === "true") configError = true;
 } catch {
   configError = true;
 }
