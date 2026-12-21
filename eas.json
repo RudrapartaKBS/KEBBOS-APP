@@ -6,12 +6,36 @@
   "build": {
     "preview": {
       "distribution": "internal",
-      "android": { "buildType": "apk" }
+      "android": {
+        "buildType": "apk"
+      }
     },
     "production": {
       "distribution": "store",
       "autoIncrement": true,
-      "android": { "buildType": "app-bundle" }
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_KEBBOS_REQUIRE_POS": "true"
+      }
+    },
+    "pos-staging": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_KEBBOS_STOREFRONT_URL": "https://kebbos-shared-pos-staging.up.railway.app/customer",
+        "EXPO_PUBLIC_KEBBOS_REQUIRE_POS": "true"
+      }
+    },
+    "pos-testflight": {
+      "distribution": "store",
+      "env": {
+        "EXPO_PUBLIC_KEBBOS_STOREFRONT_URL": "https://kebbos-shared-pos-staging.up.railway.app/customer",
+        "EXPO_PUBLIC_KEBBOS_REQUIRE_POS": "true"
+      }
     }
   },
   "submit": {
