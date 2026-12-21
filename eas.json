@@ -29,6 +29,13 @@
         "EXPO_PUBLIC_KEBBOS_STOREFRONT_URL": "https://kebbos-shared-pos-staging.up.railway.app/customer",
         "EXPO_PUBLIC_KEBBOS_REQUIRE_POS": "true"
       }
+    },
+    "pos-testflight": {
+      "distribution": "store",
+      "env": {
+        "EXPO_PUBLIC_KEBBOS_STOREFRONT_URL": "https://kebbos-shared-pos-staging.up.railway.app/customer",
+        "EXPO_PUBLIC_KEBBOS_REQUIRE_POS": "true"
+      }
     }
   },
   "submit": {
