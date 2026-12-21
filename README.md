@@ -13,7 +13,7 @@ npx eas-cli@latest login
 npx eas-cli@latest build --platform android --profile pos-staging
 ```
 
-The staging profile produces an installable Android APK. For iOS device testing, configure Apple signing and build the production profile with a staging storefront URL in a separate testing environment, or configure an internal iOS distribution profile and registered devices. TestFlight requires an Apple Developer membership and App Store Connect signing.
+The staging profile produces an installable Android APK. For iOS TestFlight testing, configure Apple signing and build with `npx eas-cli@latest build --platform ios --profile pos-testflight`. TestFlight requires Apple Developer membership and App Store Connect signing. Submit the resulting build to the appropriate App Store Connect record and add it to a TestFlight group.
 
 ## Production
 
