@@ -5,24 +5,33 @@ import { StatusBar } from "expo-status-bar";
 import { WebView } from "react-native-webview";
 
 const SITE = process.env.EXPO_PUBLIC_KEBBOS_APP_URL || "https://kebbos-app-preview.chaudharyraveena578.chatgpt.site/";
+const WEBSITE = process.env.EXPO_PUBLIC_KEBBOS_WEBSITE_URL || "https://kebbos-restaurant.chaudharyraveena578.chatgpt.site/";
 
 export default function App() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [canGoBack, setCanGoBack] = useState(false);
+  const [websiteMode, setWebsiteMode] = useState(false);
   const web = useRef(null);
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const handler = BackHandler.addEventListener("hardwareBackPress", () => {
       if (canGoBack) { web.current?.goBack(); return true; }
+      if (websiteMode) { setWebsiteMode(false); setFailed(false); return true; }
       return false;
     });
     return () => handler.remove();
-  }, [canGoBack]);
+  }, [canGoBack, websiteMode]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="dark" backgroundColor="#fffaf0" />
+      {websiteMode && (
+        <Pressable accessibilityRole="button" style={styles.returnBar}
+          onPress={() => { setCanGoBack(false); setFailed(false); setWebsiteMode(false); }}>
+          <Text style={styles.returnText}><  Back to Kebbo's app</Text>
+        </Pressable>
+      )}
       <View style={styles.content}>
         {failed ? (
           <View style={styles.error}>
@@ -33,12 +42,25 @@ export default function App() {
             </Pressable>
           </View>
         ) : <WebView
+          key={websiteMode ? "website" : "app"}
           ref={web}
-          source={{ uri: SITE }}
+          source={{ uri: websiteMode ? WEBSITE : SITE }}
           onShouldStartLoadWithRequest={(request) => {
             try {
               const destination = new URL(request.url);
-              if (destination.origin === new URL(SITE).origin || request.url === "about:blank") return true;
+              if (request.url === "about:blank") return true;
+              if (destination.origin === new URL(WEBSITE).origin) {
+                if (websiteMode) return true;
+                setCanGoBack(false);
+                setWebsiteMode(true);
+                return false;
+              }
+              if (destination.origin === new URL(SITE).origin) {
+                if (!websiteMode) return true;
+                setCanGoBack(false);
+                setWebsiteMode(false);
+                return false;
+              }
               if (destination.protocol === "https:") {
                 Linking.openURL(request.url).catch(() => {});
               }
@@ -84,6 +106,8 @@ const styles = StyleSheet.create({
   message: { fontSize: 16, marginVertical: 16, color: "#444", textAlign: "center" },
   button: { backgroundColor: "#00643b", borderRadius: 10, paddingHorizontal: 22, paddingVertical: 12 },
   buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  returnBar: { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: "#fff" },
+  returnText: { color: "#00643b", fontSize: 16, fontWeight: "600" },
   loading: {
     ...StyleSheet.absoluteFillObject,
     alignItems: "center",
