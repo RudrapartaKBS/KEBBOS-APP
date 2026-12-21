@@ -26,7 +26,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_KEBBOS_STOREFRONT_URL": "https://kebbos-pos-staging.up.railway.app/order",
+        "EXPO_PUBLIC_KEBBOS_STOREFRONT_URL": "https://kebbos-shared-pos-staging.up.railway.app/customer",
         "EXPO_PUBLIC_KEBBOS_REQUIRE_POS": "true"
       }
     }
