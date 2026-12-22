@@ -17,13 +17,50 @@ jobs:
     environment: testflight
     steps:
       - uses: actions/checkout@v4
+      - name: Validate existing signing inputs and Apple API access
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          API_KEY: ${{ secrets.ASC_API_KEY_BASE64 }}
+        run: |
+          node <<'NODE'
+          const crypto = require('node:crypto');
+          const { TEAM_ID, KEY_ID, ISSUER_ID, API_KEY } = process.env;
+          function fail(message) { console.error('::error::' + message); process.exit(1); }
+          for (const [name, value] of Object.entries({APPLE_TEAM_ID:TEAM_ID, ASC_KEY_ID:KEY_ID, ASC_ISSUER_ID:ISSUER_ID, ASC_API_KEY_BASE64:API_KEY})) {
+            if (!value) fail('Missing environment secret ' + name);
+          }
+          if (!/^[A-Z0-9]{10}$/.test(TEAM_ID)) fail('APPLE_TEAM_ID must be a 10-character Apple Team ID');
+          if (!/^[A-Z0-9]{10}$/.test(KEY_ID) || KEY_ID === 'F897U73H2Z') fail('ASC_KEY_ID is invalid or is the previously shared key');
+          if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ISSUER_ID)) fail('ASC_ISSUER_ID must be a UUID');
+          let key;
+          try {
+            const pem = Buffer.from(API_KEY, 'base64').toString('utf8');
+            key = crypto.createPrivateKey(pem);
+            if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw Error();
+          } catch { fail('ASC_API_KEY_BASE64 must encode the Apple P-256 private key'); }
+          (async () => {
+            const encode = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
+            const now = Math.floor(Date.now()/1000);
+            const payload = encode({alg:'ES256',kid:KEY_ID,typ:'JWT'}) + '.' + encode({iss:ISSUER_ID,iat:now,exp:now+300,aud:'appstoreconnect-v1'});
+            const jwt = payload + '.' + crypto.sign('sha256', Buffer.from(payload), {key,dsaEncoding:'ieee-p1363'}).toString('base64url');
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/bundleIds?filter%5Bidentifier%5D=com.kebbos.mobile', {headers:{Authorization:'Bearer '+jwt},redirect:'error',signal:AbortSignal.timeout(30000)});
+            if (!response.ok) fail('Apple read-only bundle ID check returned HTTP ' + response.status);
+            const result = await response.json();
+            if (!result.data?.some(x => x.attributes?.identifier === 'com.kebbos.mobile')) fail('Bundle ID not visible to this Apple API key');
+            console.log('Existing signing inputs and Apple bundle ID access validated. No provisioning performed.');
+          })().catch(() => fail('Apple read-only validation failed'));
+          NODE
       - name: Generate project
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
         run: |
           brew install xcodegen
           swift ios-native/scripts/make-icon.swift ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           cd ios-native
           xcodegen generate
       - name: Sign and export with Apple automatic signing
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -65,6 +102,7 @@ jobs:
             -allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" \
             -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
       - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
         with:
           name: Kebbos-iOS-signed
           path: ${{ runner.temp }}/export/*.ipa
