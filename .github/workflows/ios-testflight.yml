@@ -1,5 +1,8 @@
 name: Kebbos TestFlight
 on:
+  push:
+    branches: [feature/ios-testflight-native]
+    paths: ['.github/workflows/ios-testflight.yml']
   workflow_dispatch:
     inputs:
       submit:
@@ -29,6 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$TEAM_ID" && test -n "$KEY_ID" && test -n "$ISSUER_ID" && test -n "$API_KEY"
+          if [ "$KEY_ID" = "F897U73H2Z" ]; then echo "Replace the previously shared API key before signing."; exit 1; fi
           mkdir -p "$HOME/.appstoreconnect/private_keys"
           KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8"
           echo "$API_KEY" | base64 -D > "$KEY_PATH"
@@ -55,7 +59,7 @@ jobs:
           path: ${{ runner.temp }}/export/*.ipa
           if-no-files-found: error
       - name: Upload to TestFlight
-        if: ${{ inputs.submit }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.submit) || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
         env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
