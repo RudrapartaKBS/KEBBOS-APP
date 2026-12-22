@@ -1,24 +1,23 @@
-# Kebbo’s Android staging app
+# Kebbo's Android native staging client
 
-This Java Android app uses the device WebView. It loads the shared POS customer page, which calls the same origin's customer API. No React Native runtime or processor-specific native libraries are bundled. Internet access and an up-to-date Android System WebView are required.
+The menu, product customisation, bag and order history are native Android views written in Java. The client talks directly to the shared POS customer API over HTTPS. It contains no WebView or JavaScript runtime. Category illustrations are drawn locally and are not product photographs.
 
 ## Build
-Install JDK 17, Android SDK platform 35, build-tools 35.0.0, and Gradle 8.13.
 
-From the repository root:
+Use JDK 17, Android SDK 35, build-tools 35.0.0 and Gradle 8.13.
+
 ```sh
 gradle -p android-native :app:assembleDebug
 ```
-The APK is at android-native/app/build/outputs/apk/debug/app-debug.apk. The GitHub Actions workflow also builds and verifies it.
+
+The APK is at android-native/app/build/outputs/apk/debug/app-debug.apk. The GitHub Actions workflow also builds, lints, verifies the signature and installs and launches the app on an Android emulator. Its read-only API smoke test checks the staging menu and protected orders endpoint.
 
 ## Testing
-The debug package is com.kebbos.customer.staging so it can coexist with the earlier com.kebbos.customer app. Debug signing keys differ across machines and CI runs. If an update reports a signature conflict, uninstall the staging app first. Uninstalling removes its local session.
 
-The staging URL is configured in app/build.gradle. Orders and payments are for staging testing only. Release builds intentionally have no customer URL or signing configuration. Configure a verified production origin and a protected release signing key before producing a store build. Keep signing keys and passwords out of Git.
+The staging application ID is com.kebbos.customer.native.staging. It can coexist with the previous WebView staging app. Debug signatures may differ between builds; uninstall the earlier native staging build if Android reports a signature conflict. Uninstalling removes its local session and bag.
 
-Run the plain Java navigation tests with JDK 17:
-```sh
-mkdir -p /tmp/kebbos-test
-javac -d /tmp/kebbos-test app/src/main/java/com/kebbos/customer/NavigationPolicy.java tests/NavigationPolicyTest.java
-java -cp /tmp/kebbos-test NavigationPolicyTest
-```
+The app needs internet access. Pickup orders are sent to the shared staging POS only after confirmation. The native client currently sends unpaid test orders and does not collect card payments. The POS validates prices, options and store availability. Customer history is tied to the device session.
+
+## Production
+
+Release builds have no configured POS URL or signing key. Configure a production API origin, payment flow, stable signing and store distribution before release. Keep signing secrets out of Git. The existing iOS project is unchanged.
