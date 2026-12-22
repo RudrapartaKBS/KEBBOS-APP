@@ -1,0 +1,31 @@
+name: Kebbos
+options:
+  bundleIdPrefix: com.kebbos
+  deploymentTarget:
+    iOS: '16.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    MARKETING_VERSION: '1.0.0'
+    CURRENT_PROJECT_VERSION: '1'
+targets:
+  Kebbos:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kebbos.mobile
+        PRODUCT_NAME: Kebbos
+        INFOPLIST_KEY_CFBundleDisplayName: Kebbos
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.food-and-drink
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+schemes:
+  Kebbos:
+    build:
+      targets:
+        Kebbos: all
