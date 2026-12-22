@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   archive:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     environment: testflight
     steps:
       - uses: actions/checkout@v4
