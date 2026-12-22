@@ -17,12 +17,11 @@ The iOS native staging workflow builds an unsigned simulator app on a macOS runn
 
 ## TestFlight signing
 
-The manual Kebbos TestFlight workflow requires an Apple Distribution certificate with its private key exported as a password-protected P12 and an App Store distribution provisioning profile for com.kebbos.mobile. The profile must include the matching certificate. Store the following in a protected GitHub environment named testflight, using GitHub's secret entry interface.
+The manual workflow uses Xcode automatic signing and an App Store Connect team API key with permission to manage signing resources and upload builds. Apple may create signing resources when the workflow runs. Store these values in a protected GitHub environment named testflight.
 
 - APPLE_TEAM_ID
-- IOS_DISTRIBUTION_P12_BASE64
-- IOS_DISTRIBUTION_PASSWORD
-- IOS_PROVISIONING_PROFILE_BASE64
-- ASC_KEY_ID, ASC_ISSUER_ID and ASC_API_KEY_BASE64 for upload
+- ASC_KEY_ID
+- ASC_ISSUER_ID
+- ASC_API_KEY_BASE64 (base64 of the downloaded .p8 key)
 
-The App Store Connect API key needs permission to upload this app. Never commit credentials or share them in chat. Set the workflow's submit input to true only when ready to upload. A new build number is required for every upload. The workflow must exist on the default branch to be manually dispatched from GitHub's Actions page; select the desired branch when running it. TestFlight processing happens in App Store Connect after upload.
+Never commit credentials or share the private key in chat. Use the workflow's submit input only when ready to upload. The workflow must exist on the default branch to be manually dispatched from GitHub Actions; select the desired branch when running it. The run number is used as the build number. TestFlight processing happens in App Store Connect after upload.
