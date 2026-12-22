@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-native-staging-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,24 +30,39 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - name: Test navigation policy
-        run: |
-          mkdir -p "$RUNNER_TEMP/nav-test"
-          javac -d "$RUNNER_TEMP/nav-test" android-native/app/src/main/java/com/kebbos/customer/NavigationPolicy.java android-native/tests/NavigationPolicyTest.java
-          java -cp "$RUNNER_TEMP/nav-test" NavigationPolicyTest
-      - name: Build staging APK
-        run: gradle -p android-native :app:assembleDebug --no-daemon
-      - name: Verify signature and prepare download
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check staging POS API
+        run: node android-native/tests/staging-api.mjs
+      - name: Build and lint staging APK
+        run: gradle -p android-native :app:assembleDebug :app:lintDebug --no-daemon
+      - name: Verify APK signature
         run: |
           APK=android-native/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and launch on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash android-native/tests/emulator-smoke.sh
+      - name: Prepare download
+        run: |
           mkdir -p android-native-output
-          cp "$APK" android-native-output/Kebbos-Android-Staging.apk
+          cp android-native/app/build/outputs/apk/debug/app-debug.apk android-native-output/Kebbos-Android-Native-Staging.apk
           cd android-native-output
-          sha256sum Kebbos-Android-Staging.apk > Kebbos-Android-Staging.apk.sha256
+          sha256sum Kebbos-Android-Native-Staging.apk > Kebbos-Android-Native-Staging.apk.sha256
           ls -lh
       - uses: actions/upload-artifact@v4
         with:
-          name: Kebbos-Android-Staging
+          name: Kebbos-Android-Native-Staging
           path: android-native-output/
           if-no-files-found: error
