@@ -8,14 +8,14 @@ android {
         applicationId "com.kebbos.customer"
         minSdk 24
         targetSdk 35
-        versionCode 2
-        versionName "1.1.0"
+        versionCode 3
+        versionName "1.2.0"
         buildConfigField "String", "CUSTOMER_URL", '""'
     }
     buildFeatures { buildConfig true }
     buildTypes {
         debug {
-            applicationIdSuffix ".staging"
+            applicationIdSuffix ".native.staging"
             versionNameSuffix "-staging"
             buildConfigField "String", "CUSTOMER_URL", '"https://kebbos-shared-pos-staging.up.railway.app/customer"'
         }
