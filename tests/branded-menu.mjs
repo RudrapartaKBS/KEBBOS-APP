@@ -30,5 +30,5 @@ for (const file of expected) {
   assert.deepEqual(readFileSync(`${android}/${file}`), readFileSync(`${ios}/${file}`), `Photo mismatch: ${file}`);
 }
 assert.deepEqual(readdirSync(android).filter(f => f.endsWith('.jpg')).sort(), [...expected].sort());
-assert.deepEqual(readFileSync(`${android}/logo.png`), readFileSync(`${ios}/logo.png`));
+assert.deepEqual(readFileSync(`android-native/app/src/main/assets/logo.png`), readFileSync(`${ios}/logo.png`));
 console.log(`Verified ${expected.length} matching product photos and the Kebbo’s logo.`);
