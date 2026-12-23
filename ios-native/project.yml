@@ -30,6 +30,9 @@ targets:
     sources:
       - path: Sources
       - path: Assets.xcassets
+      - path: MenuPhotos
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kebbos.mobile

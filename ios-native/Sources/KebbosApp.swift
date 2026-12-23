@@ -1,10 +1,12 @@
 import SwiftUI
+import UIKit
 
 @MainActor
 final class CustomerModel: ObservableObject {
     @Published var menu: [MenuItem] = []
     @Published var stores: [Store] = []
     @Published var orders: [OrderRecord] = []
+    @Published var popular: [Int] = []
     @Published var bag: [BagLine] = []
     @Published var store = "hoppers-crossing"
     @Published var loading = true
@@ -38,11 +40,22 @@ final class CustomerModel: ObservableObject {
                 requestKey = ""; save()
             }
             connected = true
+            await loadPopular()
         } catch { connected = false; self.error = error.localizedDescription }
         loading = false
     }
     func changeStore(_ value: String) {
-        store = value; requestKey = ""; save()
+        store = value; requestKey = ""; popular = []; save()
+        Task { await loadPopular() }
+    }
+    func loadPopular() async {
+        let selected = store
+        guard !selected.isEmpty else { return }
+        struct Pick: Decodable { let id: Int }
+        do {
+            let picks: [Pick] = try await api.request("/popular?store=" + selected)
+            if selected == store { popular = picks.map(\.id) }
+        } catch { if selected == store { popular = [] } }
     }
     func add(_ item: MenuItem, options: [MenuOption], qty: Int) {
         let ids = options.map(\.id).sorted()
@@ -112,8 +125,15 @@ struct CustomerView: View {
     var body: some View {
         TabView(selection: $tab) {
             NavigationStack {
-                MenuView().navigationTitle("Kebbos")
-                    .toolbar { ToolbarItem(placement: .navigationBarTrailing) {
+                MenuView().navigationTitle("Kebbo’s")
+                    .toolbar {
+                        ToolbarItem(placement: .principal) {
+                            if let url = Bundle.main.url(forResource: "logo", withExtension: "png", subdirectory: "MenuPhotos"),
+                               let logo = UIImage(contentsOfFile: url.path) {
+                                Image(uiImage: logo).resizable().scaledToFit().frame(height: 28).accessibilityLabel("Kebbo’s")
+                            } else { Text("Kebbo’s") }
+                        }
+                        ToolbarItem(placement: .navigationBarTrailing) {
                         Button("Refresh") { Task { await model.load() } }
                     }}
             }.tabItem { Label("Menu", systemImage: "fork.knife") }.tag("Menu")
@@ -130,11 +150,42 @@ struct CustomerView: View {
     }
 }
 
+private let photoCache = NSCache<NSString, UIImage>()
+
+private func menuPhoto(_ name: String) -> UIImage? {
+    let slug = name.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression)
+        .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+    if let cached = photoCache.object(forKey: slug as NSString) { return cached }
+    guard let url = Bundle.main.url(forResource: slug, withExtension: "jpg", subdirectory: "MenuPhotos"),
+          let image = UIImage(contentsOfFile: url.path) else { return nil }
+    photoCache.setObject(image, forKey: slug as NSString)
+    return image
+}
+
+struct ProductPhoto: View {
+    let name: String
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                Color(red: 0.95, green: 0.95, blue: 0.95)
+                if let image = menuPhoto(name) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .frame(width: proxy.size.width, height: proxy.size.height).clipped()
+                } else {
+                    Text("Photo unavailable").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }.accessibilityHidden(true)
+    }
+}
+
 struct MenuView: View {
     @EnvironmentObject var model: CustomerModel
     @State private var search = ""
     @State private var category = "All"
     @State private var selected: MenuItem?
+    private let columns = [GridItem(.flexible(), spacing: 10, alignment: .top),
+                           GridItem(.flexible(), spacing: 10, alignment: .top)]
     private var categories: [String] { ["All"] + Set(model.menu.map(\.category)).sorted() }
     private var filtered: [MenuItem] {
         model.menu.filter {
@@ -142,10 +193,31 @@ struct MenuView: View {
             (search.isEmpty || ($0.name + " " + $0.category).localizedCaseInsensitiveContains(search))
         }
     }
+    private var popularItems: [MenuItem] {
+        model.popular.compactMap { id in model.menu.first(where: { $0.id == id }) }
+    }
+    private func tile(_ item: MenuItem) -> some View {
+        Button { selected = item } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Color.clear.aspectRatio(1, contentMode: .fit)
+                    .overlay {
+                        ProductPhoto(name: item.name)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "plus").font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(Color(red: 0, green: 0.39, blue: 0.23))
+                            .frame(width: 36, height: 36)
+                            .background(.white, in: Circle()).padding(8)
+                    }
+                Text(item.name).font(.system(size: 16, weight: .medium)).foregroundStyle(.primary)
+                Text(aud(item.price)).font(.subheadline).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.buttonStyle(.plain)
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("STAGING").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Menu {
                     ForEach(model.stores) { store in
                         Button(store.name + (store.status == "open" ? "" : " · Coming soon")) {
@@ -155,8 +227,8 @@ struct MenuView: View {
                 } label: {
                     Label(model.stores.first(where: { $0.id == model.store })?.name ?? "Choose store",
                           systemImage: "location.fill")
-                        .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14).background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+                        .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12).background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
                 }
                 if !model.connected && !model.loading {
                     Text(model.error).foregroundStyle(.secondary)
@@ -164,32 +236,24 @@ struct MenuView: View {
                 }
                 TextField("Search the menu", text: $search).textFieldStyle(.roundedBorder)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
+                    HStack(spacing: 8) {
                         ForEach(categories, id: \.self) { cat in
                             Button(cat) { category = cat }
-                                .font(.subheadline.weight(.medium))
-                                .padding(.horizontal, 14).padding(.vertical, 9)
-                                .background(category == cat ? Color.green.opacity(0.2) : Color(.secondarySystemBackground),
-                                            in: Capsule())
+                                .font(.subheadline.weight(.medium)).padding(.horizontal, 14).padding(.vertical, 9)
+                                .foregroundStyle(category == cat ? Color.white : Color.primary)
+                                .background(category == cat ? Color(red: 0, green: 0.39, blue: 0.23) : Color(.secondarySystemBackground), in: Capsule())
                         }
                     }
                 }
+                if category == "All" && search.isEmpty && !popularItems.isEmpty {
+                    Text("Popular at this store").font(.title3.weight(.semibold))
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+                        ForEach(popularItems) { tile($0) }
+                    }
+                }
                 Text(category == "All" ? "Menu" : category).font(.title2.weight(.semibold))
-                ForEach(filtered) { item in
-                    Button { selected = item } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: symbol(item.category))
-                                .font(.title2).frame(width: 58, height: 58)
-                                .background(Color.green.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.name).font(.body.weight(.medium)).foregroundStyle(.primary)
-                                Text(aud(item.price)).font(.subheadline).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "plus.circle.fill").font(.title2)
-                        }.padding(.vertical, 7)
-                    }.buttonStyle(.plain)
-                    Divider()
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+                    ForEach(filtered) { tile($0) }
                 }
                 if filtered.isEmpty && model.connected { Text("No matching items.").foregroundStyle(.secondary) }
             }.padding(16)
@@ -197,14 +261,6 @@ struct MenuView: View {
         .sheet(item: $selected) { item in
             CustomiseView(item: item).environmentObject(model)
         }
-    }
-    private func symbol(_ category: String) -> String {
-        let c = category.lowercased()
-        if c.contains("drink") || c.contains("coffee") { return "cup.and.saucer" }
-        if c.contains("bowl") { return "takeoutbag.and.cup.and.straw" }
-        if c.contains("dessert") { return "birthday.cake" }
-        if c.contains("side") { return "fork.knife" }
-        return "takeoutbag.and.cup.and.straw"
     }
 }
 
@@ -220,7 +276,10 @@ struct CustomiseView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { Text(aud(item.price)).font(.title3) }
+                Section {
+                    ProductPhoto(name: item.name).frame(height: 180).clipShape(RoundedRectangle(cornerRadius: 12))
+                    Text(aud(item.price)).font(.title3)
+                }
                 ForEach(groups, id: \.self) { group in
                     Section(group.isEmpty ? "Extras" : group) {
                         ForEach(item.options.filter { $0.group_name == group }) { opt in

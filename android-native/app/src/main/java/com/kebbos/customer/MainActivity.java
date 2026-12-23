@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.BitmapFactory;
+import java.io.InputStream;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -126,8 +128,9 @@ public final class MainActivity extends Activity {
     private void render(){
         header.removeAllViews();body.removeAllViews();nav.removeAllViews();
         pad(header,16,10);
-        LinearLayout top=row();TextView brand=label("Kebbo’s",26,GREEN,true);
-        top.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout top=row();ImageView brand=photo("logo.png",false);
+        brand.setContentDescription("Kebbo’s");brand.setScaleType(ImageView.ScaleType.FIT_START);
+        top.addView(brand,new LinearLayout.LayoutParams(0,dp(36),1));
         top.addView(label("STAGING",11,MUTED,true));header.addView(top,-1,-2);gap(header,8);
         JSONObject s=currentStore();
         TextView location=action(s==null?"Choose a store":"Pickup · "+s.optString("name")+"  ▾",this::chooseStore,false);
@@ -182,41 +185,88 @@ public final class MainActivity extends Activity {
         });
     }
     private LinearLayout list;
+    private String slug(String name){
+        return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","-").replaceAll("^-|-$","");
+    }
+    private static final Set<String> PHOTO_NAMES=new HashSet<>(Arrays.asList("chicken-kebab", "lamb-kebab", "mix-kebab", "tandoori-paneer-kebab", "falafel-kebab", "breakfast-muffin", "coffee", "cappuccino", "latte", "flat-white", "long-black", "mocha", "chai-latte", "iced-latte", "iced-long-black", "iced-mocha", "coca-cola-classic", "coca-cola-zero-sugar", "sprite", "fanta-orange", "red-bull-energy-drink", "still-water"));
+    private final android.util.LruCache<String,android.graphics.Bitmap> photoCache=new android.util.LruCache<String,android.graphics.Bitmap>(16){
+        @Override protected int sizeOf(String key,android.graphics.Bitmap value){return 1;}
+    };
+    private ImageView photo(String file,boolean crop){
+        ImageView image=new ImageView(this);
+        image.setScaleType(crop?ImageView.ScaleType.CENTER_CROP:ImageView.ScaleType.FIT_CENTER);
+        image.setBackground(shape(file.equals("logo.png")?Color.TRANSPARENT:0xfff2f3f2,12,0));image.setClipToOutline(true);
+        try{
+            android.graphics.Bitmap bitmap=photoCache.get(file);
+            if(bitmap==null)try(InputStream in=getAssets().open(file)){
+                bitmap=BitmapFactory.decodeStream(in);if(bitmap!=null)photoCache.put(file,bitmap);
+            }
+            if(bitmap!=null)image.setImageBitmap(bitmap);
+
+        }catch(Exception ignored){}
+        return image;
+    }
     private void renderMenuList(){
         if(list==null||!screen.equals("Menu"))return;
         list.removeAllViews();int count=0;
         if(category.equals("All")&&query.isEmpty()&&popular.length()>0){
-            list.addView(label("Popular at this store",19,INK,true));gap(list,8);
-            for(int i=0;i<Math.min(3,popular.length());i++){
-                JSONObject p=popular.optJSONObject(i);if(p!=null){JSONObject it=item(p.optInt("id"));if(it!=null)addItemRow(list,it);}
-            }gap(list,14);
+            list.addView(label("Popular at this store",20,INK,true));gap(list,10);
+            List<JSONObject> picks=new ArrayList<>();
+            for(int i=0;i<Math.min(4,popular.length());i++){
+                JSONObject p=popular.optJSONObject(i);if(p!=null){JSONObject it=item(p.optInt("id"));if(it!=null)picks.add(it);}
+            }
+            addGrid(list,picks);gap(list,12);
         }
-        String last="";
+        Map<String,List<JSONObject>> groups=new LinkedHashMap<>();
         for(int i=0;i<menu.length();i++){
             JSONObject it=menu.optJSONObject(i);if(it==null)continue;
             String cat=it.optString("category"),name=it.optString("name");
             if(!category.equals("All")&&!cat.equals(category))continue;
-            if (!(name+" "+cat).toLowerCase(Locale.ROOT).contains(query.trim().toLowerCase(Locale.ROOT))) continue;
-            if(!last.equals(cat)){if(!last.isEmpty())gap(list,12);list.addView(label(cat,19,INK,true));gap(list,7);last=cat;}
-            addItemRow(list,it);count++;
+            if(!(name+" "+cat).toLowerCase(Locale.ROOT).contains(query.trim().toLowerCase(Locale.ROOT)))continue;
+            groups.computeIfAbsent(cat,k->new ArrayList<>()).add(it);count++;
+        }
+        for(Map.Entry<String,List<JSONObject>> group:groups.entrySet()){
+            list.addView(label(group.getKey(),20,INK,true));gap(list,10);
+            addGrid(list,group.getValue());gap(list,12);
         }
         if(count==0)list.addView(label("No matching items.",15,MUTED,false));
     }
-    private void addItemRow(LinearLayout parent,JSONObject it){
-        LinearLayout card=row();pad(card,10,9);card.setBackground(shape(WHITE,14,LINE));
-        card.addView(new FoodArt(this,it.optString("category")),dp(66),dp(62));
-        LinearLayout copy=column();copy.setPadding(dp(12),0,dp(6),0);
-        copy.addView(label(it.optString("name"),16,INK,true));gap(copy,3);
-        copy.addView(label(money(it.optInt("price")),15,MUTED,false));
-        card.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
-        TextView plus=label("+",24,WHITE,false);plus.setGravity(Gravity.CENTER);plus.setBackground(shape(GREEN,22,0));
-        card.addView(plus,dp(40),dp(40));card.setOnClickListener(v->customise(it));
-        card.setContentDescription(it.optString("name")+", "+money(it.optInt("price"))+", customise");
-        parent.addView(card,-1,-2);gap(parent,7);
+    private void addGrid(LinearLayout parent,List<JSONObject> items){
+        for(int i=0;i<items.size();i+=2){
+            LinearLayout row=row();row.setGravity(Gravity.TOP);
+            for(int j=0;j<2;j++){
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
+                if(j==0)p.rightMargin=dp(8);
+                if(i+j<items.size())row.addView(productTile(items.get(i+j)),p);
+                else row.addView(new View(this),p);
+            }
+            parent.addView(row,-1,-2);gap(parent,16);
+        }
+    }
+    private View productTile(JSONObject item){
+        LinearLayout tile=column();
+        int width=(getResources().getDisplayMetrics().widthPixels-dp(40))/2;
+        FrameLayout frame=new FrameLayout(this);
+        ImageView image=photo("menu/"+slug(item.optString("name"))+".jpg",true);
+        image.setContentDescription(null);frame.addView(image,-1,-1);
+        if(!PHOTO_NAMES.contains(slug(item.optString("name")))){
+            TextView unavailable=label("Photo unavailable",13,MUTED,false);
+            unavailable.setGravity(Gravity.CENTER);frame.addView(unavailable,-1,-1);
+        }
+        TextView plus=label("+",23,GREEN,false);plus.setGravity(Gravity.CENTER);
+        plus.setBackground(shape(WHITE,22,LINE));plus.setContentDescription("Customise "+item.optString("name"));
+        FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(dp(38),dp(38),Gravity.END|Gravity.BOTTOM);
+        pp.setMargins(0,0,dp(7),dp(7));frame.addView(plus,pp);
+        tile.addView(frame,-1,Math.max(dp(90),width));gap(tile,6);
+        tile.addView(label(item.optString("name"),16,INK,true));gap(tile,2);
+        tile.addView(label(money(item.optInt("price")),15,MUTED,false));
+        tile.setOnClickListener(v->customise(item));plus.setOnClickListener(v->customise(item));
+        return tile;
     }
     private void customise(JSONObject item){
         if(submitting)return;
         LinearLayout pane=column();pad(pane,16,10);
+        if(PHOTO_NAMES.contains(slug(item.optString("name")))){pane.addView(photo("menu/"+slug(item.optString("name"))+".jpg",true),-1,dp(180));gap(pane,10);}
         JSONArray opts=item.optJSONArray("options");Map<String,List<JSONObject>> groups=new LinkedHashMap<>();
         if(opts!=null)for(int i=0;i<opts.length();i++){
             JSONObject o=opts.optJSONObject(i);if(o!=null)groups.computeIfAbsent(o.optString("group_name",""),k->new ArrayList<>()).add(o);
