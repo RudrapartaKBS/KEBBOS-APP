@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   archive:
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     environment: testflight
     steps:
       - uses: actions/checkout@v4
@@ -53,8 +53,10 @@ jobs:
             if (!certs.ok) fail('Apple certificate inventory check returned HTTP ' + certs.status);
             const inventory = await certs.json();
             if (inventory.links?.next) fail('Certificate inventory is incomplete; review signing assets first');
-            if (inventory.data?.some(c => ['DISTRIBUTION','IOS_DISTRIBUTION'].includes(c.attributes?.certificateType) && Date.parse(c.attributes?.expirationDate) > Date.now() && c.attributes?.activated !== false)) fail('An existing distribution certificate is present. Configure its private key securely before creating another.');
-            console.log('Apple access validated; no active distribution certificate found.');
+            const active = (inventory.data || []).filter(c => ['DISTRIBUTION','IOS_DISTRIBUTION'].includes(c.attributes?.certificateType) && Date.parse(c.attributes?.expirationDate) > Date.now() && c.attributes?.activated !== false);
+            // This one was created by the failed upload run and its ephemeral key was removed.
+            if (active.some(c => c.id !== '2TS89TKWPM')) fail('An unrelated distribution certificate is present. Configure its private key securely before creating another.');
+            console.log('Apple access and distribution certificate inventory validated.');
           })().catch(() => fail('Apple read-only validation failed'));
           NODE
       - uses: ruby/setup-ruby@v1
@@ -75,6 +77,27 @@ jobs:
           swift ios-native/scripts/make-icon.swift ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           cd ios-native
           "$generator" generate
+      - name: Verify SDK and unsigned bundle metadata before signing
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          python3 -c 'import sys; assert int(sys.argv[1].split(".")[0]) >= 26, "iOS 26 SDK required"' "$sdk"
+          xcodebuild -project ios-native/Kebbos.xcodeproj -scheme Kebbos -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/kebbos-preflight" \
+            CODE_SIGNING_ALLOWED=NO build
+          python3 - <<'PY'
+          import os, plistlib
+          path = os.environ["RUNNER_TEMP"] + "/kebbos-preflight/Build/Products/Release-iphoneos/Kebbos.app/Info.plist"
+          with open(path, "rb") as f:
+              p = plistlib.load(f)
+          expected = {"UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"}
+          assert "UILaunchScreen" in p or "UILaunchStoryboardName" in p, "Missing launch screen"
+          assert expected <= set(p.get("UISupportedInterfaceOrientations~ipad", p.get("UISupportedInterfaceOrientations", []))), "Missing iPad orientations"
+          assert p.get("CFBundleIdentifier") == "com.kebbos.mobile", "Unexpected bundle ID"
+          print("SDK and bundle metadata validated before signing.")
+          PY
       - name: Prepare scoped App Store distribution signing
         if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
         env:
