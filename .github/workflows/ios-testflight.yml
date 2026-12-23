@@ -49,64 +49,72 @@ jobs:
             if (!response.ok) fail('Apple read-only bundle ID check returned HTTP ' + response.status);
             const result = await response.json();
             if (!result.data?.some(x => x.attributes?.identifier === 'com.kebbos.mobile')) fail('Bundle ID not visible to this Apple API key');
-            console.log('Existing signing inputs and Apple bundle ID access validated. No provisioning performed.');
+            const certs = await fetch('https://api.appstoreconnect.apple.com/v1/certificates?limit=200', {headers:{Authorization:'Bearer '+jwt},redirect:'error',signal:AbortSignal.timeout(30000)});
+            if (!certs.ok) fail('Apple certificate inventory check returned HTTP ' + certs.status);
+            const inventory = await certs.json();
+            if (inventory.links?.next) fail('Certificate inventory is incomplete; review signing assets first');
+            if (inventory.data?.some(c => ['DISTRIBUTION','IOS_DISTRIBUTION'].includes(c.attributes?.certificateType) && Date.parse(c.attributes?.expirationDate) > Date.now() && c.attributes?.activated !== false)) fail('An existing distribution certificate is present. Configure its private key securely before creating another.');
+            console.log('Apple access validated; no active distribution certificate found.');
           })().catch(() => fail('Apple read-only validation failed'));
           NODE
-      - name: Generate project
+      - name: Generate project and install signing tools
         if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
         run: |
-          brew install xcodegen
+          brew install xcodegen fastlane
           swift ios-native/scripts/make-icon.swift ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           cd ios-native
           xcodegen generate
-      - name: Sign and export with Apple automatic signing
+      - name: Prepare scoped App Store distribution signing
         if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           API_KEY: ${{ secrets.ASC_API_KEY_BASE64 }}
+          FASTLANE_SKIP_UPDATE_CHECK: "1"
+          FASTLANE_OPT_OUT_USAGE: "1"
         run: |
           set -euo pipefail
-          for name in TEAM_ID KEY_ID ISSUER_ID API_KEY; do
-            if [ -z "${!name:-}" ]; then
-              case "$name" in
-                TEAM_ID) missing=APPLE_TEAM_ID ;;
-                KEY_ID) missing=ASC_KEY_ID ;;
-                ISSUER_ID) missing=ASC_ISSUER_ID ;;
-                API_KEY) missing=ASC_API_KEY_BASE64 ;;
-              esac
-              echo "::error::Missing testflight environment secret $missing"
-              exit 1
-            fi
-          done
-          if [ "$KEY_ID" = "F897U73H2Z" ]; then echo "Replace the previously shared API key before signing."; exit 1; fi
-          mkdir -p "$HOME/.appstoreconnect/private_keys"
-          KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8"
-          echo "$API_KEY" | base64 -D > "$KEY_PATH"
-          chmod 600 "$KEY_PATH"
+          umask 077
+          signing_dir="$RUNNER_TEMP/kebbos-signing"
+          mkdir -p "$signing_dir" "$HOME/.appstoreconnect/private_keys"
+          key_path="$HOME/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8"
+          printf '%s' "$API_KEY" | base64 -D > "$key_path"
+          chmod 600 "$key_path"
+          keychain="kebbos-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          password="$(openssl rand -hex 32)"
+          echo "::add-mask::$password"
+          {
+            echo "KEY_PATH=$key_path"
+            echo "SIGNING_DIR=$signing_dir"
+            echo "SIGNING_KEYCHAIN=$keychain"
+            echo "SIGNING_KEYCHAIN_PATH=$HOME/Library/Keychains/$keychain-db"
+            echo "SIGNING_KEYCHAIN_PASSWORD=$password"
+          } >> "$GITHUB_ENV"
+          export KEY_PATH="$key_path" SIGNING_DIR="$signing_dir"
+          export SIGNING_KEYCHAIN="$keychain" SIGNING_KEYCHAIN_PATH="$HOME/Library/Keychains/$keychain-db" SIGNING_KEYCHAIN_PASSWORD="$password"
+          fastlane ios prepare_distribution
+      - name: Archive and export with App Store distribution profile
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          test -n "${PROFILE_UUID:-}"
           xcodebuild -project ios-native/Kebbos.xcodeproj -scheme Kebbos -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Kebbos.xcarchive" \
-            -allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" \
-            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" archive
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" archive
           python3 - <<'PY'
           import os, plistlib
-          options = dict(method="app-store-connect", signingStyle="automatic", teamID=os.environ["TEAM_ID"])
+          options = dict(method="app-store-connect", signingStyle="manual", teamID=os.environ["TEAM_ID"],
+                         signingCertificate="Apple Distribution", provisioningProfiles={"com.kebbos.mobile":os.environ["PROFILE_UUID"]})
           with open(os.environ["RUNNER_TEMP"] + "/export.plist", "wb") as f:
               plistlib.dump(options, f)
           PY
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Kebbos.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
-      - uses: actions/upload-artifact@v4
-        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
-        with:
-          name: Kebbos-iOS-signed
-          path: ${{ runner.temp }}/export/*.ipa
-          if-no-files-found: error
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export"
+          test -f "$RUNNER_TEMP/export/Kebbos.ipa"
       - name: Upload to TestFlight
         if: ${{ (github.event_name == 'workflow_dispatch' && inputs.submit) || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
         env:
@@ -114,11 +122,17 @@ jobs:
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           xcrun altool --upload-app --type ios --file "$RUNNER_TEMP/export/Kebbos.ipa" --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID"
-      - name: Remove temporary API key
+      - name: Remove temporary signing material from runner
         if: always()
         env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
         run: |
+          if [ -n "${SIGNING_KEYCHAIN_PATH:-}" ] && [ -f "$SIGNING_KEYCHAIN_PATH" ]; then
+            security delete-keychain "$SIGNING_KEYCHAIN_PATH" || true
+          fi
           if [ -n "$KEY_ID" ]; then
             rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8"
+          fi
+          if [ -n "${SIGNING_DIR:-}" ] && [ "$SIGNING_DIR" = "$RUNNER_TEMP/kebbos-signing" ]; then
+            rm -rf "$SIGNING_DIR"
           fi
