@@ -188,7 +188,7 @@ public final class MainActivity extends Activity {
     private String slug(String name){
         return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","-").replaceAll("^-|-$","");
     }
-    private static final Set<String> PHOTO_NAMES=new HashSet<>(Arrays.asList("chicken-kebab", "lamb-kebab", "mix-kebab", "tandoori-paneer-kebab", "falafel-kebab", "breakfast-muffin", "coffee", "cappuccino", "latte", "flat-white", "long-black", "mocha", "chai-latte", "iced-latte", "iced-long-black", "iced-mocha", "coca-cola-classic", "coca-cola-zero-sugar", "sprite", "fanta-orange", "red-bull-energy-drink", "still-water"));
+    private static final Set<String> PHOTO_NAMES=new HashSet<>(Arrays.asList("small-bowl", "chicken-kebab", "lamb-kebab", "mix-kebab", "tandoori-paneer-kebab", "falafel-kebab", "breakfast-muffin", "coffee", "cappuccino", "latte", "flat-white", "long-black", "mocha", "chai-latte", "iced-latte", "iced-long-black", "iced-mocha", "coca-cola-classic", "coca-cola-zero-sugar", "sprite", "fanta-orange", "red-bull-energy-drink", "still-water"));
     private final android.util.LruCache<String,android.graphics.Bitmap> photoCache=new android.util.LruCache<String,android.graphics.Bitmap>(16){
         @Override protected int sizeOf(String key,android.graphics.Bitmap value){return 1;}
     };

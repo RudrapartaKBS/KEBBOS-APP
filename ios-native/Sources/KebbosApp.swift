@@ -113,6 +113,7 @@ struct KebbosApp: App {
     var body: some Scene {
         WindowGroup {
             CustomerView().environmentObject(model)
+                .preferredColorScheme(.light)
                 .tint(Color(red: 0, green: 0.39, blue: 0.23))
                 .task { await model.load() }
         }
@@ -125,17 +126,7 @@ struct CustomerView: View {
     var body: some View {
         TabView(selection: $tab) {
             NavigationStack {
-                MenuView().navigationTitle("Kebbo’s")
-                    .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            if let url = Bundle.main.url(forResource: "logo", withExtension: "png", subdirectory: "MenuPhotos"),
-                               let logo = UIImage(contentsOfFile: url.path) {
-                                Image(uiImage: logo).resizable().scaledToFit().frame(height: 28).accessibilityLabel("Kebbo’s")
-                            } else { Text("Kebbo’s") }
-                        }
-                        ToolbarItem(placement: .navigationBarTrailing) {
-                        Button("Refresh") { Task { await model.load() } }
-                    }}
+                MenuView().toolbar(.hidden, for: .navigationBar)
             }.tabItem { Label("Menu", systemImage: "fork.knife") }.tag("Menu")
             NavigationStack {
                 BagView(onSubmitted: { tab = "Orders" }).navigationTitle("Your bag")
@@ -160,6 +151,17 @@ private func menuPhoto(_ name: String) -> UIImage? {
           let image = UIImage(contentsOfFile: url.path) else { return nil }
     photoCache.setObject(image, forKey: slug as NSString)
     return image
+}
+
+private struct BrandMark: View {
+    var body: some View {
+        if let url = Bundle.main.url(forResource: "logo", withExtension: "png", subdirectory: "MenuPhotos"),
+           let image = UIImage(contentsOfFile: url.path) {
+            Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Kebbo’s")
+        } else {
+            Text("Kebbo’s").font(.title2.weight(.semibold)).foregroundStyle(Color(red: 0, green: 0.39, blue: 0.23))
+        }
+    }
 }
 
 struct ProductPhoto: View {
@@ -218,6 +220,15 @@ struct MenuView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .center) {
+                    BrandMark().frame(width: 150, height: 38)
+                    Spacer()
+                    Button { Task { await model.load() } } label: {
+                        Image(systemName: "arrow.clockwise").font(.system(size: 17, weight: .medium))
+                            .frame(width: 44, height: 44)
+                            .background(Color(red: 0.94, green: 0.96, blue: 0.95), in: Circle())
+                    }.accessibilityLabel("Refresh menu")
+                }
                 Menu {
                     ForEach(model.stores) { store in
                         Button(store.name + (store.status == "open" ? "" : " · Coming soon")) {
@@ -234,7 +245,13 @@ struct MenuView: View {
                     Text(model.error).foregroundStyle(.secondary)
                     Button("Try again") { Task { await model.load() } }
                 }
-                TextField("Search the menu", text: $search).textFieldStyle(.roundedBorder)
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search the menu", text: $search)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                }
+                .padding(.horizontal, 14).frame(height: 46)
+                .background(Color(red: 0.94, green: 0.95, blue: 0.94), in: RoundedRectangle(cornerRadius: 14))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(categories, id: \.self) { cat in
@@ -258,6 +275,7 @@ struct MenuView: View {
                 if filtered.isEmpty && model.connected { Text("No matching items.").foregroundStyle(.secondary) }
             }.padding(16)
         }
+        .background(Color.white)
         .sheet(item: $selected) { item in
             CustomiseView(item: item).environmentObject(model)
         }

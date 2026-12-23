@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 const android = 'android-native/app/src/main/assets/menu';
 const ios = 'ios-native/MenuPhotos';
 const expected = [
+  "small-bowl.jpg",
   "chicken-kebab.jpg",
   "lamb-kebab.jpg",
   "mix-kebab.jpg",
