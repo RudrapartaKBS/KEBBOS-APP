@@ -1,0 +1,55 @@
+default_platform(:ios)
+
+platform :ios do
+  desc "Prepare an App Store distribution identity and profile on the ephemeral CI runner"
+  lane :prepare_distribution do
+    api = app_store_connect_api_key(
+      key_id: ENV.fetch("KEY_ID"),
+      issuer_id: ENV.fetch("ISSUER_ID"),
+      key_filepath: ENV.fetch("KEY_PATH"),
+      duration: 1200
+    )
+    create_keychain(
+      name: ENV.fetch("SIGNING_KEYCHAIN"),
+      password: ENV.fetch("SIGNING_KEYCHAIN_PASSWORD"),
+      default_keychain: false,
+      unlock: true,
+      timeout: 3600,
+      add_to_search_list: true
+    )
+    cert(
+      api_key: api,
+      team_id: ENV.fetch("TEAM_ID"),
+      development: false,
+      generate_apple_certs: true,
+      force: false,
+      output_path: ENV.fetch("SIGNING_DIR"),
+      keychain_path: ENV.fetch("SIGNING_KEYCHAIN_PATH"),
+      keychain_password: ENV.fetch("SIGNING_KEYCHAIN_PASSWORD")
+    )
+    certificate_id = lane_context[SharedValues::CERT_CERTIFICATE_ID]
+    UI.user_error!("Distribution certificate unavailable") unless certificate_id
+    sigh(
+      api_key: api,
+      team_id: ENV.fetch("TEAM_ID"),
+      app_identifier: "com.kebbos.mobile",
+      cert_id: certificate_id,
+      provisioning_name: "Kebbos App Store CI #{ENV.fetch("GITHUB_RUN_ID")}",
+      ignore_profiles_with_different_name: true,
+      output_path: ENV.fetch("SIGNING_DIR"),
+      filename: "Kebbos_AppStore.mobileprovision"
+    )
+    uuid = lane_context[SharedValues::SIGH_UUID]
+    UI.user_error!("App Store profile unavailable") unless uuid && uuid.match?(/\A[0-9A-Fa-f-]{36}\z/)
+    update_code_signing_settings(
+      path: "ios-native/Kebbos.xcodeproj",
+      targets: ["Kebbos"],
+      build_configurations: ["Release"],
+      use_automatic_signing: false,
+      team_id: ENV.fetch("TEAM_ID"),
+      code_sign_identity: "Apple Distribution",
+      profile_uuid: uuid
+    )
+    File.open(ENV.fetch("GITHUB_ENV"), "a") { |f| f.puts("PROFILE_UUID=#{uuid}") }
+  end
+end

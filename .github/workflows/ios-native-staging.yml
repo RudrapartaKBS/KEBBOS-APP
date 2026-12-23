@@ -1,0 +1,27 @@
+name: Kebbos iOS native staging
+
+on:
+  push:
+    branches: [feature/ios-testflight-native]
+    paths: ['ios-native/**', '.github/workflows/ios-native-staging.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate app icon and Xcode project
+        run: |
+          brew install xcodegen
+          swift ios-native/scripts/make-icon.swift ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          cd ios-native
+          xcodegen generate
+      - name: Build for iOS Simulator
+        run: |
+          xcodebuild -project ios-native/Kebbos.xcodeproj -scheme Kebbos -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO build
