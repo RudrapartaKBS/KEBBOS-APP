@@ -45,10 +45,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Generate project
         run: |
-          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          mkdir -p "$RUNNER_TEMP/xcodegen-dist"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          generator="$(find "$RUNNER_TEMP/xcodegen-dist" -type f -path '*/bin/xcodegen' -print -quit)"
+          test -n "$generator"
           test -f ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           cd ios-native
-          xcodegen generate
+          "$generator" generate
       - name: Build unsigned simulator app
         run: |
           xcodebuild -project ios-native/Kebbos.xcodeproj -scheme Kebbos -configuration Debug \
