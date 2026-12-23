@@ -34,7 +34,7 @@ platform :ios do
       team_id: ENV.fetch("TEAM_ID"),
       app_identifier: "com.kebbos.mobile",
       cert_id: certificate_id,
-      provisioning_name: "Kebbos App Store CI",
+      provisioning_name: "Kebbos App Store CI #{ENV.fetch("GITHUB_RUN_ID")}",
       ignore_profiles_with_different_name: true,
       output_path: ENV.fetch("SIGNING_DIR"),
       filename: "Kebbos_AppStore.mobileprovision"
