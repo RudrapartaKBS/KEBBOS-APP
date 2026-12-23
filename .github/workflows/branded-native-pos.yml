@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Generate project
         run: |
-          brew install xcodegen
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
           swift ios-native/scripts/make-icon.swift ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           cd ios-native
           xcodegen generate
