@@ -12,12 +12,28 @@ targets:
   Kebbos:
     type: application
     platform: iOS
+    info:
+      path: Info.plist
+      properties:
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        "UISupportedInterfaceOrientations~ipad":
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
     sources:
       - path: Sources
       - path: Assets.xcassets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kebbos.mobile
+        TARGETED_DEVICE_FAMILY: '1,2'
         PRODUCT_NAME: Kebbos
         INFOPLIST_KEY_CFBundleDisplayName: Kebbos
         GENERATE_INFOPLIST_FILE: YES
