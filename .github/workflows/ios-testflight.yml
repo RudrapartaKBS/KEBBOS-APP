@@ -74,7 +74,7 @@ jobs:
           test -n "$generator"
           "$generator" --version
           gem install fastlane -v 2.243.0 --no-document
-          swift ios-native/scripts/make-icon.swift ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          test -f ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           cd ios-native
           "$generator" generate
       - name: Verify SDK and unsigned bundle metadata before signing
