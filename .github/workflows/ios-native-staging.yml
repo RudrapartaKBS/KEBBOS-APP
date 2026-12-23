@@ -17,7 +17,7 @@ jobs:
       - name: Generate app icon and Xcode project
         run: |
           brew install xcodegen
-          swift ios-native/scripts/make-icon.swift ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          test -f ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           cd ios-native
           xcodegen generate
       - name: Build for iOS Simulator

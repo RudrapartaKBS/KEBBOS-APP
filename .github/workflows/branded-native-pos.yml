@@ -1,0 +1,61 @@
+name: Branded native POS staging
+
+on:
+  push:
+    branches: [feature/branded-pos-menu]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check catalog assets and staging API
+        run: |
+          node tests/branded-menu.mjs
+          node android-native/tests/staging-api.mjs
+      - name: Build and lint
+        run: gradle -p android-native :app:assembleDebug :app:lintDebug --no-daemon
+      - name: Verify signature
+        run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify android-native/app/build/outputs/apk/debug/app-debug.apk'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kebbos-Branded-Android-Staging
+          path: android-native/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+  ios:
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate project
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          mkdir -p "$RUNNER_TEMP/xcodegen-dist"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          generator="$(find "$RUNNER_TEMP/xcodegen-dist" -type f -path '*/bin/xcodegen' -print -quit)"
+          test -n "$generator"
+          test -f ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          cd ios-native
+          "$generator" generate
+      - name: Build unsigned simulator app
+        run: |
+          xcodebuild -project ios-native/Kebbos.xcodeproj -scheme Kebbos -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO build
