@@ -41,6 +41,15 @@ platform :ios do
     )
     uuid = lane_context[SharedValues::SIGH_UUID]
     UI.user_error!("App Store profile unavailable") unless uuid && uuid.match?(/\A[0-9A-Fa-f-]{36}\z/)
+    update_code_signing_settings(
+      path: "ios-native/Kebbos.xcodeproj",
+      targets: ["Kebbos"],
+      build_configurations: ["Release"],
+      use_automatic_signing: false,
+      team_id: ENV.fetch("TEAM_ID"),
+      code_sign_identity: "Apple Distribution",
+      profile_uuid: uuid
+    )
     File.open(ENV.fetch("GITHUB_ENV"), "a") { |f| f.puts("PROFILE_UUID=#{uuid}") }
   end
 end
