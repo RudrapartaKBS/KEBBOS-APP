@@ -57,13 +57,24 @@ jobs:
             console.log('Apple access validated; no active distribution certificate found.');
           })().catch(() => fail('Apple read-only validation failed'));
           NODE
+      - uses: ruby/setup-ruby@v1
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
+        with:
+          ruby-version: '3.3'
       - name: Generate project and install signing tools
         if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
         run: |
-          brew install xcodegen fastlane
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          mkdir -p "$RUNNER_TEMP/xcodegen-dist"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          generator="$(find "$RUNNER_TEMP/xcodegen-dist" -type f -path '*/bin/xcodegen' -print -quit)"
+          test -n "$generator"
+          "$generator" --version
+          gem install fastlane -v 2.243.0 --no-document
           swift ios-native/scripts/make-icon.swift ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           cd ios-native
-          xcodegen generate
+          "$generator" generate
       - name: Prepare scoped App Store distribution signing
         if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'Build and upload Kebbos TestFlight') }}
         env:
