@@ -10,12 +10,13 @@ module.exports = {
     scheme: "kebbos",
     ios: {
       supportsTablet: true,
-      bundleIdentifier: "com.kebbos.customer",
-      buildNumber: "1"
+      bundleIdentifier: "com.kebbos.mobile",
+      buildNumber: "8"
     },
     android: {
-      package: "com.kebbos.customer",
-      versionCode: 1
+      package: "com.kebbos.mobile",
+      versionCode: 8,
+      permissions: ["INTERNET"]
     },
     ...(projectId ? { extra: { eas: { projectId } } } : {})
   }
